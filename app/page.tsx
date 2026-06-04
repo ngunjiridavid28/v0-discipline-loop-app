@@ -1,37 +1,139 @@
-export default function Page() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-black px-6 text-neutral-400">
-      <div className="flex w-full max-w-md flex-col items-start gap-8">
-        <svg
-          fill="currentColor"
-          viewBox="0 0 147 70"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-          className="size-10 text-white"
-        >
-          <path d="M56 50.2031V14H70V60.1562C70 65.5928 65.5928 70 60.1562 70C57.5605 70 54.9982 68.9992 53.1562 67.1573L0 14H19.7969L56 50.2031Z" />
-          <path d="M147 56H133V23.9531L100.953 56H133V70H96.6875C85.8144 70 77 61.1856 77 50.3125V14H91V46.1562L123.156 14H91V0H127.312C138.186 0 147 8.81439 147 19.6875V56Z" />
-        </svg>
+'use client'
 
-        <div className="space-y-3">
-          <h1 className="text-balance text-2xl font-semibold tracking-tight text-white">
-            To get started, describe what you want to build.
-          </h1>
-          <p className="text-pretty text-sm leading-relaxed text-neutral-500">
-            This is the default page for a fresh v0 project. Open the prompt and
-            tell v0 what to create, or browse the{' '}
-            <a
-              href="https://v0.app/templates"
-              target="_blank"
-              rel="noreferrer"
-              className="text-neutral-300 underline underline-offset-4 hover:text-white"
+import { useState, useEffect } from 'react'
+import { DailyChecklist } from '@/components/DailyChecklist'
+import { StreakDisplay } from '@/components/StreakDisplay'
+import { FocusTimer } from '@/components/FocusTimer'
+import { ReflectionForm } from '@/components/ReflectionForm'
+import { Button } from '@/components/ui/button'
+import {
+  loadState,
+  saveState,
+  getTodaysDate,
+  getTodaysRecord,
+  toggleTaskCompletion,
+  calculateStreak,
+  getAllCompletedToday,
+  activateMinimumMode,
+  getDefaultState,
+} from '@/lib/storage'
+import { DisciplineLoopState, Reflection } from '@/lib/types'
+
+export default function HomePage() {
+  const [state, setState] = useState<DisciplineLoopState>(getDefaultState())
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    // Load state from localStorage
+    const initialState = loadState()
+    const updatedStreak = calculateStreak(initialState)
+    initialState.currentStreak = updatedStreak
+    setState(initialState)
+    setIsLoading(false)
+  }, [])
+
+  if (isLoading || !state) {
+    return <div className="flex items-center justify-center h-screen">Loading...</div>
+  }
+
+  const todayRecord = getTodaysRecord(state)
+  const allCompleted = getAllCompletedToday(state)
+  const isAtRisk = todayRecord.completedTasks.length === 0 && !todayRecord.minimumMode
+
+  const handleTaskToggle = (taskId: string) => {
+    const newState = toggleTaskCompletion(state, taskId)
+    const updatedStreak = calculateStreak(newState)
+    newState.currentStreak = updatedStreak
+    setState(newState)
+    saveState(newState)
+  }
+
+  const handleMinimumMode = () => {
+    const newState = activateMinimumMode(state)
+    setState(newState)
+    saveState(newState)
+  }
+
+  const handleReflectionSave = (reflection: Reflection) => {
+    const today = getTodaysDate()
+    const newState = {
+      ...state,
+      dailyRecords: {
+        ...state.dailyRecords,
+        [today]: {
+          ...todayRecord,
+          reflection,
+        },
+      },
+    }
+    setState(newState)
+    saveState(newState)
+  }
+
+  return (
+    <div className="w-full max-w-4xl mx-auto p-6 space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-3xl font-bold text-foreground">Today&apos;s Discipline</h1>
+        <p className="text-muted-foreground mt-1">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Content */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Checklist */}
+          <DailyChecklist
+            tasks={state.tasks}
+            completedTasks={todayRecord.completedTasks}
+            minimumMode={todayRecord.minimumMode}
+            onTaskToggle={handleTaskToggle}
+          />
+
+          {/* Buttons */}
+          {!todayRecord.minimumMode && !allCompleted && (
+            <Button
+              onClick={handleMinimumMode}
+              variant="outline"
+              className="w-full"
             >
-              Community
-            </a>{' '}
-            for inspiration.
-          </p>
+              Activate Minimum Mode (20-minute study)
+            </Button>
+          )}
+
+          {/* Timer */}
+          <FocusTimer />
+
+          {/* Reflection */}
+          <ReflectionForm
+            initialReflection={todayRecord.reflection}
+            onSave={handleReflectionSave}
+          />
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-6">
+          <StreakDisplay
+            streak={state.currentStreak}
+            isAtRisk={isAtRisk}
+          />
+
+          {allCompleted && (
+            <div className="p-4 rounded-lg bg-accent/10 border border-accent/30 text-center">
+              <p className="text-sm font-semibold text-accent">
+                Excellent! All tasks completed today!
+              </p>
+            </div>
+          )}
+
+          {todayRecord.minimumMode && (
+            <div className="p-4 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-center">
+              <p className="text-sm font-semibold text-yellow-600 dark:text-yellow-400">
+                Minimum Mode active - Study for 20 minutes to protect your streak
+              </p>
+            </div>
+          )}
         </div>
       </div>
-    </main>
+    </div>
   )
 }
