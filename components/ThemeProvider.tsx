@@ -54,5 +54,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme() {
   const context = useContext(ThemeContext)
-  return context
+  // Return context or default value - never undefined
+  return context || { theme: 'dark', toggleTheme: () => {} }
 }
